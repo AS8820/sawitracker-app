@@ -32,7 +32,11 @@ import {
   Loader2,
   Filter,
   Check,
-  Fuel
+  Fuel,
+  BrainCircuit,
+  AlertTriangle,
+  CalendarClock,
+  CheckSquare
 } from 'lucide-react';
 
 const USERS_DB_KEY = 'sawittrack_v3_users_db';
@@ -49,14 +53,15 @@ const initialTransactions = [
   { id: 1, kebunId: 1, type: 'income', category: 'Jualan FFB', tonnage: 4.56, pricePerTon: 2300, amount: 10488, date: '2026-05-12', buyer: 'Koperasi Sawit Maju', note: 'Gred A' },
   { id: 2, kebunId: 1, type: 'income', category: 'Jualan FFB', tonnage: 5.20, pricePerTon: 2280, amount: 11856, date: '2026-05-09', buyer: 'Kilang Sawit Sejahtera', note: 'Minyak Tinggi' },
   { id: 3, kebunId: 1, type: 'income', category: 'Jualan FFB', tonnage: 6.10, pricePerTon: 2250, amount: 13725, date: '2026-05-06', buyer: 'Koperasi Sawit Maju', note: 'Standard' },
-  { id: 4, kebunId: 1, type: 'income', category: 'Jualan FFB', tonnage: 4.30, pricePerTon: 2220, amount: 9546, date: '2026-05-03', buyer: 'Kilang Sawit Sejahtera', note: 'Muda' },
   { id: 5, kebunId: 1, type: 'expense', category: 'Baja', amount: 2450, date: '2026-05-12', note: 'Baja NPK 15:15:15' },
   { id: 6, kebunId: 1, type: 'expense', category: 'Racun', amount: 1150, date: '2026-05-11', note: 'Racun Rumpai' },
-  { id: 7, kebunId: 1, type: 'expense', category: 'Upah', amount: 4800, date: '2026-05-10', note: 'Upah Pekerja Kait' },
-  { id: 8, kebunId: 1, type: 'expense', category: 'Baik Pulih', amount: 3600, date: '2026-05-09', note: 'Baik Pulih Traktor' },
-  { id: 9, kebunId: 1, type: 'expense', category: 'Baja', amount: 1320, date: '2026-05-08', note: 'Baja Organik' },
-  { id: 10, kebunId: 1, type: 'expense', category: 'Minyak', amount: 180, date: '2026-05-07', note: 'Minyak Diesel Jentera' },
-  { id: 11, kebunId: 1, type: 'expense', category: 'Peralatan', amount: 320, date: '2026-05-06', note: 'Beli Sabit & Pencakar' }
+  { id: 7, kebunId: 1, type: 'expense', category: 'Upah', amount: 4800, date: '2026-05-10', note: 'Upah Pekerja Kait' }
+];
+
+// Data awal untuk Peringatan (Reminders)
+const initialReminders = [
+  { id: 1, kebunId: 1, type: 'Baja', date: '2026-06-15', status: 'pending', note: 'Tabur NPK Biru di Blok A' },
+  { id: 2, kebunId: 1, type: 'Kait Buah', date: '2026-05-25', status: 'pending', note: 'Pusingan pertama bulan depan' }
 ];
 
 export default function App() {
@@ -70,7 +75,7 @@ export default function App() {
   const isAuth = useMemo(() => !!currentUser, [currentUser]);
   const userStoragePrefix = useMemo(() => currentUser ? `user_${btoa(currentUser).replace(/=/g, '')}` : 'guest', [currentUser]);
 
-  // Konfigurasi Antarmuka Utama (Sistem 4 tab sesuai rujukan gambar)
+  // Konfigurasi Antarmuka Utama
   const [activeTab, setActiveTab] = useState('utama'); // 'utama', 'perbelanjaan', 'jualan', 'lain_lain'
   const [jualanSubTab, setJualanSubTab] = useState('ringkasan'); // 'ringkasan', 'sejarah'
   const [showKebunDropdown, setShowKebunDropdown] = useState(false);
@@ -84,6 +89,7 @@ export default function App() {
   // States Data Utama
   const [kebunList, setKebunList] = useState([]);
   const [transactions, setTransactions] = useState([]);
+  const [reminders, setReminders] = useState([]); // State untuk peringatan
 
   // States untuk Sub-Modal Simulator & CRUD Kebun
   const [showAddKebun, setShowAddKebun] = useState(false);
@@ -109,15 +115,21 @@ export default function App() {
   const [newKebunArea, setNewKebunArea] = useState('');
   const [newKebunTrees, setNewKebunTrees] = useState('');
 
-  // States Transaksi Tambah Cepat (Dengan Sokongan Pilihan Tarikh)
+  // States Transaksi Tambah Cepat
   const [quickType, setQuickType] = useState('income');
   const [quickCategory, setQuickCategory] = useState('Baja');
-  const [customCategoryName, setCustomCategoryName] = useState(''); // Sokongan kategori manual 'Lain-lain'
+  const [customCategoryName, setCustomCategoryName] = useState(''); 
   const [quickAmount, setQuickAmount] = useState('');
   const [quickTonnage, setQuickTonnage] = useState('');
   const [quickPrice, setQuickPrice] = useState('');
   const [quickDate, setQuickDate] = useState(() => new Date().toISOString().split('T')[0]);
   const [quickNote, setQuickNote] = useState('');
+
+  // --- STATE PERINGATAN BARU ---
+  const [showAddReminder, setShowAddReminder] = useState(false);
+  const [reminderType, setReminderType] = useState('Baja');
+  const [reminderDate, setReminderDate] = useState(() => new Date().toISOString().split('T')[0]);
+  const [reminderNote, setReminderNote] = useState('');
 
   // --- GEMINI API ADVISOR STATE ---
   const [showAiAdvisor, setShowAiAdvisor] = useState(false);
@@ -126,10 +138,15 @@ export default function App() {
   const [isAiLoading, setIsAiLoading] = useState(false);
   const [aiError, setAiError] = useState('');
   const [aiTitle, setAiTitle] = useState('Penasihat AI SawitTrack');
+  const [selectedAiFeature, setSelectedAiFeature] = useState('general');
+
+  // --- STATE JANA PERINGATAN AI ---
+  const [isGeneratingReminders, setIsGeneratingReminders] = useState(false);
 
   // --- 🔔 NOTIFIKASI STATE ---
   const [showNotifications, setShowNotifications] = useState(false);
   const [unreadCount, setUnreadCount] = useState(3);
+  const [isGeneratingNotification, setIsGeneratingNotification] = useState(false);
   const [notifications, setNotifications] = useState([
     { id: 1, title: 'Syor Pembajaan Blok A', desc: 'AI mengesyorkan taburan baja NPK Blue bermula esok berdasarkan cuaca optimum.', date: 'Baru Sahaja', unread: true, category: 'baja' },
     { id: 2, title: 'Kemas Kini Harga FFB MPOB', desc: 'Harga purata FFB hari ini meningkat sebanyak RM 15.40/Tan di zon selatan.', date: '2 jam lepas', unread: true, category: 'harga' },
@@ -140,15 +157,19 @@ export default function App() {
     if (!currentUser) return;
     const savedKebun = localStorage.getItem(`${userStoragePrefix}_kebun`);
     const savedTx = localStorage.getItem(`${userStoragePrefix}_tx`);
+    const savedReminders = localStorage.getItem(`${userStoragePrefix}_reminders`);
+    
     setKebunList(savedKebun ? JSON.parse(savedKebun) : initialKebun);
     setTransactions(savedTx ? JSON.parse(savedTx) : initialTransactions);
+    setReminders(savedReminders ? JSON.parse(savedReminders) : initialReminders);
   }, [currentUser, userStoragePrefix]);
 
   useEffect(() => {
     if (!currentUser || kebunList.length === 0) return;
     localStorage.setItem(`${userStoragePrefix}_kebun`, JSON.stringify(kebunList));
     localStorage.setItem(`${userStoragePrefix}_tx`, JSON.stringify(transactions));
-  }, [kebunList, transactions, currentUser, userStoragePrefix]);
+    localStorage.setItem(`${userStoragePrefix}_reminders`, JSON.stringify(reminders));
+  }, [kebunList, transactions, reminders, currentUser, userStoragePrefix]);
 
   const activeKebun = useMemo(() => {
     return kebunList.find(k => k.id === activeKebunId) || kebunList[0] || { name: 'Tiada Kebun', area: '0', trees: '0', lastHarvest: '-', status: '-' };
@@ -157,6 +178,11 @@ export default function App() {
   const activeTransactions = useMemo(() => {
     return transactions.filter(t => t.kebunId === activeKebunId);
   }, [transactions, activeKebunId]);
+
+  const activeReminders = useMemo(() => {
+    return reminders.filter(r => r.kebunId === activeKebunId && r.status === 'pending')
+                    .sort((a, b) => new Date(a.date) - new Date(b.date));
+  }, [reminders, activeKebunId]);
 
   // Pemetaan Filter Dinamis Bulan + Tahun
   const availableMonths = useMemo(() => {
@@ -200,7 +226,7 @@ export default function App() {
     };
   }, [activeTransactions, monthFilter]);
 
-  // Pengiraan Dinamik peratusan bagi Carta Pai (Sokongan penuh untuk kategori baru)
+  // Pengiraan Dinamik peratusan bagi Carta Pai
   const pieChartData = useMemo(() => {
     const { baja, racun, upah, baikPulih, minyak, peralatan, lainLain } = computedStats.categories;
     const total = baja + racun + upah + baikPulih + minyak + peralatan + lainLain;
@@ -260,7 +286,6 @@ export default function App() {
       ? Number(quickTonnage || 0) * Number(quickPrice || 0) 
       : Number(quickAmount || 0);
 
-    // Sekiranya memilih 'Lain-lain', gunakan nama kategori manual yang ditaip oleh pengguna
     const finalCategory = quickType === 'income' 
       ? 'Jualan FFB' 
       : (quickCategory === 'Lain-lain' && customCategoryName.trim() ? customCategoryName.trim() : quickCategory);
@@ -285,6 +310,26 @@ export default function App() {
     setQuickNote('');
     setCustomCategoryName('');
     setQuickDate(new Date().toISOString().split('T')[0]);
+  };
+
+  // --- FUNGSI TAMBAH DAN SELESAIKAN PERINGATAN ---
+  const handleAddReminder = (e) => {
+    e.preventDefault();
+    const newReminder = {
+      id: Date.now(),
+      kebunId: activeKebunId,
+      type: reminderType,
+      date: reminderDate,
+      note: reminderNote,
+      status: 'pending'
+    };
+    setReminders([...reminders, newReminder]);
+    setShowAddReminder(false);
+    setReminderNote('');
+  };
+
+  const completeReminder = (id) => {
+    setReminders(reminders.map(r => r.id === id ? { ...r, status: 'completed' } : r));
   };
 
   const deleteKebun = (id, e) => {
@@ -352,7 +397,6 @@ export default function App() {
           setIsExporting(false);
           setExportSuccess(true);
           
-          // Membina isi kandungan fail text ringkas bagi simulasi download
           const titleText = `REKOD LAPORAN KEWANGAN - SAWITTRACK\n`;
           const metaText = `Nama Kebun: ${activeKebun.name}\nTarikh Eksport: ${new Date().toLocaleDateString('ms-MY')}\nSkop Data: ${exportScope === 'current' ? monthFilter : 'Semua Rekod'}\n\n`;
           const summaryText = `RINGKASAN KEWANGAN:\n------------------\nJumlah Pendapatan: ${formatRM(computedStats.income)}\nJumlah Perbelanjaan: ${formatRM(computedStats.expense)}\nJumlah Keuntungan Bersih: ${formatRM(computedStats.profit)}\nJumlah Tuaian: ${computedStats.totalTonnage} Tan FFB\n`;
@@ -392,7 +436,7 @@ export default function App() {
       const monthName = malayMonths[dateObj.getMonth()];
       const year = dateObj.getFullYear();
       
-      return `${dayName}, ${dayNum} ${monthName} ${year}`;
+      return `${dayNum} ${monthName} ${year}`;
     } catch (e) {
       return dateStr;
     }
@@ -410,59 +454,14 @@ export default function App() {
     }
   }
 
-  // --- INTEGRASI CORE GEMINI API ---
-  const callGeminiAdvisor = async (customPrompt = '', featureType = 'general') => {
-    setIsAiLoading(true);
-    setAiError('');
-    setAiResponse('');
-
+  // --- INTEGRASI CORE GEMINI API DENGAN EXPONENTIAL BACKOFF RETRY ---
+  const executeGeminiCall = async (promptText, systemInstructionText) => {
     const apiKey = ""; 
     const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`;
 
-    if (featureType === 'fertilizer') {
-      setAiTitle('✨ Jadual Pembajaan Pintar AI');
-    } else if (featureType === 'expenses') {
-      setAiTitle('✨ Analisis Kos & Penjimatan AI');
-    } else if (featureType === 'yield_forecast') {
-      setAiTitle('✨ Ramalan Hasil & Tuaian AI');
-    } else {
-      setAiTitle('✨ Penasihat AI SawitTrack');
-    }
-
-    let contextPrompt = "";
-    if (featureType === 'fertilizer') {
-      contextPrompt = `
-        Saya pemilik ladang kelapa sawit bernama "${activeKebun.name}" dengan keluasan ${activeKebun.area} Hektar dan mempunyai ${activeKebun.trees} pokok kelapa sawit.
-        Tolong jadualkan dan rancang program pembajaan kelapa sawit yang paling efisien, berkesan, dan menjimatkan kos bagi tempoh 12 bulan akan datang.
-      `;
-    } else if (featureType === 'expenses') {
-      contextPrompt = `
-        Berikut adalah pecahan perbelanjaan semasa saya bagi kebun "${activeKebun.name}":
-        - Jumlah Belanja Keseluruhan: ${formatRM(computedStats.expense)}
-        - Kos Pembelian Baja: ${formatRM(computedStats.categories.baja)}
-        - Kos Racun Rumpai & Serangga: ${formatRM(computedStats.categories.racun)}
-        - Upah Pekerja Kait: ${formatRM(computedStats.categories.upah)}
-        - Kos Baik Pulih Jentera/Traktor: ${formatRM(computedStats.categories.baikPulih)}
-      `;
-    } else if (featureType === 'yield_forecast') {
-      contextPrompt = `
-        Sila ramal hasil panen bulan hadapan berdasarkan data jualan sawit (FFB) kebun "${activeKebun.name}" saya setakat ini:
-        - Pendapatan semasa: ${formatRM(computedStats.income)}
-        - Berat tuaian terhasil: ${computedStats.totalTonnage} Tan
-      `;
-    } else {
-      contextPrompt = `
-        Saya adalah pekebun kelapa sawit di Malaysia. Tolong berikan saya nasihat pakar pertanian yang praktikal.
-        Maklumat kebun semasa saya:
-        - Nama Kebun: ${activeKebun.name}
-      `;
-    }
-
-    const systemInstruction = "Anda adalah 'SawitTrack AI Advisor' - penasihat pertanian pintar pakar industri kelapa sawit Malaysia (MPOB). Berikan jawapan dalam Bahasa Melayu.";
-
     const payload = {
-      contents: [{ parts: [{ text: contextPrompt }] }],
-      systemInstruction: { parts: [{ text: systemInstruction }] }
+      contents: [{ parts: [{ text: promptText }] }],
+      systemInstruction: { parts: [{ text: systemInstructionText }] }
     };
 
     let delay = 1000;
@@ -478,23 +477,164 @@ export default function App() {
           const data = await response.json();
           const generatedText = data.candidates?.[0]?.content?.parts?.[0]?.text;
           if (generatedText) {
-            setAiResponse(generatedText);
-            setIsAiLoading(false);
-            return;
+            return generatedText;
           }
         }
-      } catch (err) {}
+      } catch (err) {
+        // Gagal, akan dicuba semula mengikut delay eksponen
+      }
       await new Promise(resolve => setTimeout(resolve, delay));
       delay *= 2;
     }
+    throw new Error("Gagal berhubung dengan Penasihat AI selepas 5 kali percubaan. Sila semak sambungan internet.");
+  };
 
-    setAiError("Gagal menghubungi Penasihat AI setelah beberapa kali percubaan.");
-    setIsAiLoading(false);
+  // Pengendali Penasihat AI Utama
+  const callGeminiAdvisor = async (userQueryInput = '', featureType = 'general') => {
+    setIsAiLoading(true);
+    setAiError('');
+    setAiResponse('');
+    setSelectedAiFeature(featureType);
+
+    let titleLabel = '✨ Penasihat AI SawitTrack';
+    let systemInstruction = "Anda adalah 'SawitTrack AI Advisor' - pakar pertanian kelapa sawit pintar terulung di Malaysia yang berpandukan standard MPOB. Berikan nasihat yang terperinci, berstruktur dengan baik, profesional, dan mesra pekebun dalam Bahasa Melayu. Gunakan perenggan dan senarai yang kemas.";
+    let finalPrompt = "";
+
+    const statsText = `
+      Data Ladang Semasa:
+      - Nama Ladang: ${activeKebun.name}
+      - Keluasan: ${activeKebun.area} Hektar
+      - Jumlah Pokok: ${activeKebun.trees} pokok
+      - Pendapatan Bulan Ini: ${formatRM(computedStats.income)}
+      - Jumlah Tuaian Bulan Ini: ${computedStats.totalTonnage} Tan FFB
+      - Perbelanjaan Bulan Ini: ${formatRM(computedStats.expense)}
+        * Kos Baja: ${formatRM(computedStats.categories.baja)}
+        * Kos Racun: ${formatRM(computedStats.categories.racun)}
+        * Kos Upah Pekerja: ${formatRM(computedStats.categories.upah)}
+        * Kos Baik Pulih: ${formatRM(computedStats.categories.baikPulih)}
+    `;
+
+    if (featureType === 'fertilizer') {
+      titleLabel = '✨ Jadual Pembajaan Pintar AI';
+      finalPrompt = `
+        Berdasarkan maklumat berikut, rancang satu program & jadual pembajaan kelapa sawit yang komprehensif selama 12 bulan (pecahkan mengikut suku tahun atau bulan penting):
+        ${statsText}
+        Sila cadangkan jenis baja (NPK, organik, boron dll), kuantiti yang sesuai, kekerapan taburan, dan anggaran bajet yang perlu disediakan untuk kebun bersaiz ini.
+      `;
+    } else if (featureType === 'expenses') {
+      titleLabel = '✨ Analisis Kos & Penjimatan AI';
+      finalPrompt = `
+        Lakukan analisis kewangan yang mendalam terhadap perbelanjaan kebun sawit saya dan berikan cadangan penjimatan kos:
+        ${statsText}
+        Berikan pecahan analisis peratusan perbelanjaan, kenal pasti bahagian yang terlalu tinggi, dan tawarkan sekurang-kurangnya 3 strategi konkrit untuk mengurangkan kos pembajaan atau pengurusan tanpa menjejaskan hasil tuaian FFB.
+      `;
+    } else if (featureType === 'yield_forecast') {
+      titleLabel = '✨ Ramalan Hasil & Tuaian AI';
+      finalPrompt = `
+        Berdasarkan data tuaian semasa saya:
+        ${statsText}
+        Sila berikan ramalan hasil tuaian buah sawit (FFB) bagi 3 bulan akan datang. Sertakan juga tips pertanian ketepatan (precision farming) untuk meningkatkan berat tandan buah segar (tandan lebih berat dan berkualiti gred A).
+      `;
+    } else {
+      titleLabel = '✨ Penasihat AI SawitTrack';
+      finalPrompt = userQueryInput 
+        ? `Soalan Pekebun: ${userQueryInput}\n\n${statsText}`
+        : `Berikan pengenalan ringkas dan senaraikan 3 perkara utama yang boleh saya lakukan hari ini untuk meningkatkan hasil kebun sawit saya berdasarkan maklumat berikut:\n${statsText}`;
+    }
+
+    setAiTitle(titleLabel);
+
+    try {
+      const responseText = await executeGeminiCall(finalPrompt, systemInstruction);
+      setAiResponse(responseText);
+    } catch (err) {
+      setAiError(err.message || "Gagal mendapatkan respons daripada Penasihat AI.");
+    } finally {
+      setIsAiLoading(false);
+    }
   };
 
   const handleRequestAiAdvice = (e) => {
     e.preventDefault();
+    if (!aiQuery.trim()) return;
     callGeminiAdvisor(aiQuery, 'general');
+    setAiQuery('');
+  };
+
+  const generateDynamicNotification = async () => {
+    setIsGeneratingNotification(true);
+    
+    const systemInstruction = "Anda adalah penyiar berita pasaran sawit & meteorologi pertanian Malaysia yang pantas. Hasilkan satu notifikasi amaran cuaca atau kemas kini harga pasaran FFB sawit terkini yang sangat realistik (berdasarkan iklim & trend pasaran Malaysia). Berikan jawapan dalam format JSON objek dengan kunci 'title' dan 'desc'. Berikan teks dalam Bahasa Melayu yang ringkas dan padat.";
+    const prompt = `Hasilkan satu notifikasi baharu untuk ladang sawit bernama "${activeKebun.name}" yang terletak di Malaysia.`;
+
+    try {
+      const responseText = await executeGeminiCall(prompt, systemInstruction);
+      let cleanedText = responseText.replace(/```json/g, '').replace(/```/g, '').trim();
+      const parsedNoti = JSON.parse(cleanedText);
+
+      const newNoti = {
+        id: Date.now(),
+        title: parsedNoti.title || "✨ Amaran Cuaca Penting",
+        desc: parsedNoti.desc || "Sistem AI mengesan kemungkinan hujan lebat di kawasan estet sawit anda.",
+        date: "Baru Sahaja",
+        unread: true,
+        category: "ai"
+      };
+
+      setNotifications([newNoti, ...notifications]);
+      setUnreadCount(prev => prev + 1);
+    } catch (err) {
+      const fallbackNoti = {
+        id: Date.now(),
+        title: "✨ Info Pasaran MPOB Terkini",
+        desc: "Harga FFB zon tengah dilaporkan stabil pada kadar RM 830 - RM 850 se-Tan. Sesuai untuk jualan segera.",
+        date: "Baru Sahaja",
+        unread: true,
+        category: "ai"
+      };
+      setNotifications([fallbackNoti, ...notifications]);
+      setUnreadCount(prev => prev + 1);
+    } finally {
+      setIsGeneratingNotification(false);
+    }
+  };
+
+  // --- ✨ FUNGSI JANA PERINGATAN AI GEMINI ✨ ---
+  const generateAiReminders = async () => {
+    setIsGeneratingReminders(true);
+    const systemInstruction = "Anda pakar pengurusan ladang sawit. Berikan cadangan jadual penyelenggaraan dalam format JSON array yang tepat. Mesti mempunyai kunci: 'type' (sama ada 'Baja' atau 'Kait Buah'), 'date' (format YYYY-MM-DD, lebih kurang 1 ke 4 minggu dari sekarang), dan 'note' (sebab/syor ringkas dalam Bahasa Melayu). Hanya pulangkan JSON tulen, tiada teks lain.";
+    const promptText = `Data ladang: Nama: ${activeKebun.name}, Keluasan: ${activeKebun.area} ha. Jana 2 peringatan penting: 1 jadual Tabur Baja, dan 1 jadual Kait Buah yang logik.`;
+
+    try {
+      const responseText = await executeGeminiCall(promptText, systemInstruction);
+      let cleanedText = responseText.replace(/```json/g, '').replace(/```/g, '').trim();
+      const parsed = JSON.parse(cleanedText);
+      const parsedArray = Array.isArray(parsed) ? parsed : (parsed.reminders || Object.values(parsed)[0] || []);
+
+      const newReminders = parsedArray.map((item, index) => ({
+        id: Date.now() + index,
+        kebunId: activeKebunId,
+        type: item.type === 'Baja' || item.type === 'Kait Buah' ? item.type : 'Lain-lain',
+        date: item.date || new Date().toISOString().split('T')[0],
+        note: item.note || 'Syor AI berpandukan profil ladang',
+        status: 'pending'
+      }));
+
+      setReminders([...reminders, ...newReminders]);
+    } catch (err) {
+      setNotifications([{
+        id: Date.now(),
+        title: '✨ Ralat AI Peringatan',
+        desc: 'Gagal menjana jadual. Sila cuba sebentar lagi.',
+        date: 'Baru Sahaja',
+        unread: true,
+        category: 'ai'
+      }, ...notifications]);
+      setUnreadCount(prev => prev + 1);
+      setShowNotifications(true);
+    } finally {
+      setIsGeneratingReminders(false);
+    }
   };
 
   const logout = () => {
@@ -666,14 +806,17 @@ export default function App() {
                 </div>
 
                 {/* AI ADVISOR BANNER */}
-                <div className="bg-gradient-to-r from-emerald-500 to-teal-700 rounded-3xl p-4 text-white shadow-md flex items-center justify-between border border-emerald-400 relative overflow-hidden">
-                  <div className="space-y-1 z-10 max-w-[70%]">
-                    <h4 className="text-xs font-bold tracking-tight flex items-center gap-1">
-                      <Sparkles size={14} className="text-yellow-300 fill-yellow-300" />
+                <div className="bg-gradient-to-r from-emerald-600 to-teal-800 rounded-3xl p-5 text-white shadow-lg flex items-center justify-between border border-emerald-450 relative overflow-hidden">
+                  <div className="absolute right-0 bottom-0 opacity-10 transform translate-x-4 translate-y-4">
+                    <BrainCircuit size={150} />
+                  </div>
+                  <div className="space-y-1.5 z-10 max-w-[70%]">
+                    <h4 className="text-xs font-black tracking-tight flex items-center gap-1 text-emerald-100 uppercase">
+                      <Sparkles size={14} className="text-yellow-300 fill-yellow-300 animate-bounce" />
                       Penasihat Pintar AI
                     </h4>
-                    <p className="text-[10px] opacity-90 leading-relaxed">
-                      Dapatkan analisis finansial & jadwal pemupukan sawit otomatis berdasarkan data ladang Anda.
+                    <p className="text-[11px] opacity-90 leading-relaxed text-emerald-50 font-medium">
+                      Dapatkan jadual pembajaan, ramalan hasil sawit, dan strategi penjimatan bajet khusus untuk kebun anda.
                     </p>
                   </div>
                   <button 
@@ -681,7 +824,7 @@ export default function App() {
                       setShowAiAdvisor(true);
                       callGeminiAdvisor('', 'general');
                     }}
-                    className="bg-white text-emerald-900 text-xs font-bold px-4 py-2.5 rounded-2xl shadow-sm hover:bg-emerald-50 transition-all z-10 whitespace-nowrap active:scale-95 flex items-center gap-1"
+                    className="bg-white text-emerald-950 text-xs font-bold px-4 py-3 rounded-2xl shadow-md hover:bg-emerald-50 transition-all z-10 whitespace-nowrap active:scale-95 flex items-center gap-1 border border-emerald-100"
                   >
                     Tanya AI ✨
                   </button>
@@ -708,6 +851,67 @@ export default function App() {
                         <p className="text-xs font-black">{activeKebun.trees || '3,450'}</p>
                       </div>
                     </div>
+                  </div>
+                </div>
+
+                {/* ✨ MODUL JADUAL & PERINGATAN KEBUN BARU ✨ */}
+                <div className="bg-white rounded-3xl p-5 border border-stone-100 shadow-xs space-y-4">
+                  <div className="flex justify-between items-center">
+                    <h4 className="font-bold text-stone-800 text-xs uppercase tracking-wider flex items-center gap-1.5">
+                      <CalendarClock size={16} className="text-[#4c773e]" />
+                      Jadual & Peringatan
+                    </h4>
+                    <div className="flex gap-1.5">
+                      <button
+                        onClick={generateAiReminders}
+                        disabled={isGeneratingReminders}
+                        className="text-[10px] font-bold text-amber-700 bg-amber-50 hover:bg-amber-100 px-2.5 py-1.5 rounded-lg transition-colors flex items-center gap-1 shadow-3xs"
+                      >
+                        {isGeneratingReminders ? <Loader2 size={12} className="animate-spin" /> : <Sparkles size={12} className="fill-amber-200" />}
+                        Syor AI ✨
+                      </button>
+                      <button
+                        onClick={() => {
+                          setReminderDate(new Date().toISOString().split('T')[0]);
+                          setShowAddReminder(true);
+                        }}
+                        className="text-[10px] font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 px-2.5 py-1.5 rounded-lg transition-colors flex items-center gap-1"
+                      >
+                        <Plus size={12} /> Tambah
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="space-y-2.5">
+                    {activeReminders.length === 0 ? (
+                      <div className="text-center py-4 bg-stone-50 rounded-2xl border border-stone-100 border-dashed">
+                        <p className="text-xs text-stone-400 font-medium">Tiada peringatan jadual buat masa ini.</p>
+                      </div>
+                    ) : (
+                      activeReminders.map(r => (
+                        <div key={r.id} className="flex justify-between items-center p-3 border border-stone-100 rounded-2xl bg-stone-50 hover:bg-stone-100 transition-colors">
+                          <div className="flex items-center gap-3">
+                            <div className={`p-2 rounded-xl flex items-center justify-center ${r.type === 'Baja' ? 'bg-emerald-100 text-emerald-700' : r.type === 'Kait Buah' ? 'bg-amber-100 text-amber-700' : r.type === 'Meracun' ? 'bg-rose-100 text-rose-700' : 'bg-blue-100 text-blue-700'}`}>
+                              {r.type === 'Baja' ? <Sprout size={16} /> : r.type === 'Kait Buah' ? <Layers size={16} /> : r.type === 'Meracun' ? <Droplets size={16} /> : <CalendarClock size={16} />}
+                            </div>
+                            <div>
+                              <h5 className="text-xs font-black text-stone-800">{r.type}</h5>
+                              <p className="text-[10px] font-medium text-stone-500 mt-0.5">
+                                <span className="font-bold text-[#4c773e]">{formatFullMalayDate(r.date)}</span>
+                                {r.note && ` • ${r.note}`}
+                              </p>
+                            </div>
+                          </div>
+                          <button 
+                            onClick={() => completeReminder(r.id)} 
+                            className="p-1.5 text-stone-300 hover:text-emerald-600 hover:bg-emerald-50 rounded-lg transition-all" 
+                            title="Tandakan Selesai"
+                          >
+                            <CheckSquare size={18} />
+                          </button>
+                        </div>
+                      ))
+                    )}
                   </div>
                 </div>
 
@@ -795,7 +999,7 @@ export default function App() {
                           {getCategoryIcon(t.category)}
                         </div>
                         <div>
-                          <h4 className="text-xs font-extrabold text-stone-850">{t.note}</h4>
+                          <h4 className="text-xs font-extrabold text-stone-855">{t.note}</h4>
                           <p className="text-[10px] text-stone-400 font-semibold mt-0.5">{t.category} • {formatFullMalayDate(t.date)}</p>
                         </div>
                       </div>
@@ -810,15 +1014,15 @@ export default function App() {
             {activeTab === 'jualan' && (
               <>
                 <div className="grid grid-cols-2 bg-stone-100 p-1 rounded-xl text-xs font-bold text-center">
-                  <button onClick={() => setJualanSubTab('ringkasan')} className={`py-2 rounded-lg transition-all ${jualanSubTab === 'ringkasan' ? 'bg-white text-[#2d4a30] shadow-xs' : 'text-stone-505'}`}>Ringkasan</button>
-                  <button onClick={() => setJualanSubTab('sejarah')} className={`py-2 rounded-lg transition-all ${jualanSubTab === 'sejarah' ? 'bg-white text-[#2d4a30] shadow-xs' : 'text-stone-505'}`}>Sejarah Jualan</button>
+                  <button onClick={() => setJualanSubTab('ringkasan')} className={`py-2 rounded-lg transition-all ${jualanSubTab === 'ringkasan' ? 'bg-white text-[#2d4a30] shadow-xs' : 'text-stone-500'}`}>Ringkasan</button>
+                  <button onClick={() => setJualanSubTab('sejarah')} className={`py-2 rounded-lg transition-all ${jualanSubTab === 'sejarah' ? 'bg-white text-[#2d4a30] shadow-xs' : 'text-stone-500'}`}>Sejarah Jualan</button>
                 </div>
 
                 {jualanSubTab === 'ringkasan' ? (
                   <div className="space-y-4">
                     <div className="bg-white rounded-3xl p-5 border border-stone-100 shadow-sm space-y-4">
                       <p className="text-[10px] text-stone-400 font-bold uppercase tracking-wider">Jumlah Jualan (Bulan Ini)</p>
-                      <h2 className="text-2xl font-black text-stone-855 mt-0.5">{formatRM(computedStats.income)}</h2>
+                      <h2 className="text-2xl font-black text-stone-850 mt-0.5">{formatRM(computedStats.income)}</h2>
                     </div>
 
                     <button onClick={() => { setQuickType('income'); setQuickCategory('Jualan FFB'); setShowQuickAdd(true); }} className="w-full py-3 bg-[#4c773e] text-white text-xs font-bold rounded-2xl flex items-center justify-center gap-1 shadow-sm">
@@ -832,7 +1036,7 @@ export default function App() {
                         <div className="flex justify-between items-start">
                           <div>
                             <p className="text-[10px] text-[#4c773e] font-extrabold">{formatFullMalayDate(t.date)}</p>
-                            <h4 className="text-xs font-black text-stone-850 mt-1.5">Pembeli: {t.buyer || 'Koperasi Sawit'}</h4>
+                            <h4 className="text-xs font-black text-stone-800 mt-1.5">Pembeli: {t.buyer || 'Koperasi Sawit'}</h4>
                           </div>
                           <span className="text-xs font-extrabold text-emerald-600">RM {t.amount.toLocaleString()}</span>
                         </div>
@@ -855,7 +1059,6 @@ export default function App() {
                 </div>
 
                 <div className="bg-white rounded-3xl border border-stone-100 overflow-hidden shadow-3xs divide-y divide-stone-100">
-                  {/* MEMBAIKI: Fungsi Jana PDF / Excel Laporan dengan butang yang boleh diklik */}
                   <button onClick={() => { setShowPdfModal(true); setExportSuccess(false); }} className="w-full p-4 flex items-center justify-between text-left hover:bg-stone-50/50 transition-colors">
                     <div className="flex items-center gap-3">
                       <FileSpreadsheet size={18} className="text-emerald-700" />
@@ -867,7 +1070,6 @@ export default function App() {
                     <Download size={14} className="text-stone-300" />
                   </button>
 
-                  {/* MEMBAIKI: Fungsi Panduan Penggunaan dengan butang yang boleh diklik */}
                   <button onClick={() => setShowGuideModal(true)} className="w-full p-4 flex items-center justify-between text-left hover:bg-stone-50/50 transition-colors">
                     <div className="flex items-center gap-3">
                       <HelpCircle size={18} className="text-blue-600" />
@@ -888,7 +1090,7 @@ export default function App() {
 
           </div>
 
-          {/* 📅 DIKEMASKINI: MODAL FILTRATION BULAN & TAHUN YANG INTERAKTIF */}
+          {/* MODAL FILTRATION BULAN & TAHUN YANG INTERAKTIF */}
           {showFilterModal && (
             <div className="absolute inset-0 bg-black/60 z-50 flex items-end backdrop-blur-2xs">
               <div className="bg-white w-full rounded-t-[2.5rem] p-6 space-y-4 shadow-2xl max-h-[55vh] flex flex-col animate-in slide-in-from-bottom-20 duration-300">
@@ -924,23 +1126,91 @@ export default function App() {
             </div>
           )}
 
+          {/* MODAL TAMBAH PERINGATAN (REMINDERS) BARU */}
+          {showAddReminder && (
+            <div className="absolute inset-0 bg-black/60 z-50 flex items-center justify-center p-6 backdrop-blur-2xs">
+              <form onSubmit={handleAddReminder} className="bg-white rounded-[28px] p-5 w-full space-y-3.5 shadow-2xl animate-in zoom-in-95 duration-200">
+                <div className="flex justify-between items-center pb-2 border-b border-stone-100">
+                  <h3 className="font-bold text-stone-800 text-sm flex items-center gap-1.5">
+                    <CalendarClock size={16} className="text-emerald-700" /> Set Peringatan
+                  </h3>
+                  <button type="button" onClick={() => setShowAddReminder(false)} className="p-1 rounded-full hover:bg-stone-100"><X size={16} /></button>
+                </div>
+                
+                <div>
+                  <label className="text-[9px] font-bold text-stone-400 uppercase">Jenis Tugasan</label>
+                  <select value={reminderType} onChange={e => setReminderType(e.target.value)} className="w-full border p-2.5 rounded-xl text-xs mt-1 bg-white focus:outline-[#4c773e]">
+                    <option value="Baja">🌱 Tabur Baja</option>
+                    <option value="Kait Buah">⛏️ Kait Buah</option>
+                    <option value="Meracun">💧 Meracun</option>
+                    <option value="Lain-lain">📋 Lain-lain</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="text-[9px] font-bold text-stone-400 uppercase">Tarikh</label>
+                  <input 
+                    type="date" 
+                    value={reminderDate} 
+                    onChange={e => setReminderDate(e.target.value)} 
+                    className="w-full mt-1 border p-2.5 rounded-xl text-xs bg-stone-50 font-bold text-[#4c773e] focus:outline-[#4c773e]" 
+                    required 
+                  />
+                </div>
+
+                <div>
+                  <label className="text-[9px] font-bold text-stone-400 uppercase">Nota Tambahan</label>
+                  <input type="text" value={reminderNote} onChange={e => setReminderNote(e.target.value)} placeholder="Cth: Blok A, Baja NPK Biru" className="w-full border p-2.5 rounded-xl text-xs mt-1 focus:outline-[#4c773e]" />
+                </div>
+
+                <button type="submit" className="w-full py-3 bg-[#4c773e] text-white text-xs font-bold rounded-xl mt-2 shadow-md hover:bg-[#3b5d30] transition-colors">
+                  Simpan Jadual
+                </button>
+              </form>
+            </div>
+          )}
+
           {/* ✨ MODAL PENGALAMAN CHAT ADVISOR GEMINI AI ✨ */}
           {showAiAdvisor && (
             <div className="absolute inset-0 bg-black/60 z-50 flex items-center justify-center p-4 backdrop-blur-2xs">
               <div className="bg-white rounded-[32px] w-full max-w-sm p-5 space-y-4 shadow-2xl flex flex-col max-h-[85vh] overflow-hidden animate-in zoom-in-95 duration-150">
                 <div className="flex justify-between items-center pb-2.5 border-b border-stone-100 flex-shrink-0">
-                  <h3 className="font-extrabold text-stone-855 text-sm flex items-center gap-1.5">
+                  <h3 className="font-black text-stone-800 text-sm flex items-center gap-1.5">
                     <Sparkles size={16} className="text-emerald-600 fill-emerald-100 animate-pulse" />
                     {aiTitle}
                   </h3>
                   <button onClick={() => setShowAiAdvisor(false)} className="p-1.5 rounded-full hover:bg-stone-100 text-stone-500"><X size={18} /></button>
                 </div>
 
-                <div className="flex-1 overflow-y-auto pr-1 space-y-3 scrollbar-none min-h-[150px] max-h-[45vh]">
+                <div className="grid grid-cols-3 gap-1.5">
+                  <button 
+                    onClick={() => callGeminiAdvisor('', 'fertilizer')}
+                    disabled={isAiLoading}
+                    className={`py-2 px-1 rounded-xl font-bold text-[9px] border transition-all text-center ${selectedAiFeature === 'fertilizer' ? 'bg-emerald-50 border-emerald-300 text-emerald-800 shadow-3xs' : 'bg-stone-50 border-stone-200 text-stone-500 hover:bg-stone-100'}`}
+                  >
+                    ✨ Jadual Baja
+                  </button>
+                  <button 
+                    onClick={() => callGeminiAdvisor('', 'expenses')}
+                    disabled={isAiLoading}
+                    className={`py-2 px-1 rounded-xl font-bold text-[9px] border transition-all text-center ${selectedAiFeature === 'expenses' ? 'bg-emerald-50 border-emerald-300 text-emerald-800 shadow-3xs' : 'bg-stone-50 border-stone-200 text-stone-500 hover:bg-stone-100'}`}
+                  >
+                    ✨ Analisis Kos
+                  </button>
+                  <button 
+                    onClick={() => callGeminiAdvisor('', 'yield_forecast')}
+                    disabled={isAiLoading}
+                    className={`py-2 px-1 rounded-xl font-bold text-[9px] border transition-all text-center ${selectedAiFeature === 'yield_forecast' ? 'bg-emerald-50 border-emerald-300 text-emerald-800 shadow-3xs' : 'bg-stone-50 border-stone-200 text-stone-500 hover:bg-stone-100'}`}
+                  >
+                    ✨ Ramal Tuaian
+                  </button>
+                </div>
+
+                <div className="flex-1 overflow-y-auto pr-1 space-y-3 scrollbar-none min-h-[180px] max-h-[40vh]">
                   {isAiLoading ? (
                     <div className="flex flex-col items-center justify-center py-10 space-y-3">
                       <Loader2 size={32} className="text-emerald-700 animate-spin" />
-                      <p className="text-xs text-stone-400 font-bold animate-pulse">✨ SawitTrack AI sedang menganalisa...</p>
+                      <p className="text-xs text-stone-400 font-bold animate-pulse">Sistem AI sedang merumus data anda...</p>
                     </div>
                   ) : aiError ? (
                     <div className="bg-rose-50 border border-rose-100 rounded-2xl p-3 text-xs text-rose-600 flex gap-2">
@@ -948,13 +1218,13 @@ export default function App() {
                       <p>{aiError}</p>
                     </div>
                   ) : aiResponse ? (
-                    <div className="text-xs text-stone-700 leading-relaxed bg-emerald-50/50 p-4 rounded-2xl border border-emerald-100/50 whitespace-pre-wrap">
+                    <div className="text-xs text-stone-700 leading-relaxed bg-emerald-50/50 p-4 rounded-2xl border border-emerald-100/50 whitespace-pre-wrap font-medium">
                       {aiResponse}
                     </div>
                   ) : (
-                    <div className="text-center py-8 text-stone-400 text-xs">
+                    <div className="text-center py-8 text-stone-400 text-xs space-y-2">
                       <Sparkles size={36} className="mx-auto text-emerald-300 mb-2 fill-emerald-50" />
-                      Dapatkan cadangan pemupukan otomatis.
+                      <p>Pilih salah satu butang analisis di atas atau taip soalan tersendiri di bawah.</p>
                     </div>
                   )}
                 </div>
@@ -965,8 +1235,8 @@ export default function App() {
                       type="text" 
                       value={aiQuery}
                       onChange={e => setAiQuery(e.target.value)}
-                      placeholder="Tanya baja terbaik..."
-                      className="flex-1 border border-stone-200 bg-stone-50 p-2.5 rounded-xl text-xs focus:outline-[#4c773e] text-stone-855"
+                      placeholder="Tanya soalan pertanian..."
+                      className="flex-1 border border-stone-200 bg-stone-50 p-2.5 rounded-xl text-xs focus:outline-[#4c773e] text-stone-850"
                     />
                     <button type="submit" disabled={isAiLoading} className="bg-[#4c773e] text-white p-2.5 rounded-xl hover:bg-[#3b5d30] shadow-sm"><Send size={14} /></button>
                   </div>
@@ -975,7 +1245,7 @@ export default function App() {
             </div>
           )}
 
-          {/* 🔔 DIBAIKI: MODAL PANEL NOTIFIKASI PINTAR (DARI SISI DENGAN AKSI MARKBACA) */}
+          {/* MODAL PANEL NOTIFIKASI PINTAR */}
           {showNotifications && (
             <div className="absolute inset-0 bg-black/60 z-50 flex justify-end animate-in fade-in duration-200">
               <div className="w-5/6 bg-white h-full p-5 flex flex-col shadow-2xl animate-in slide-in-from-right duration-200">
@@ -987,8 +1257,27 @@ export default function App() {
                   <button onClick={() => setShowNotifications(false)} className="p-1.5 rounded-full hover:bg-stone-100"><X size={18} /></button>
                 </div>
 
-                {/* Notifikasi List */}
-                <div className="flex-1 overflow-y-auto py-4 space-y-3.5 scrollbar-none">
+                <div className="py-2.5 flex-shrink-0">
+                  <button 
+                    onClick={generateDynamicNotification}
+                    disabled={isGeneratingNotification}
+                    className="w-full py-2.5 bg-gradient-to-r from-teal-600 to-emerald-600 text-white text-xs font-black rounded-xl shadow-md flex items-center justify-center gap-2 transition-all hover:brightness-105 active:scale-95"
+                  >
+                    {isGeneratingNotification ? (
+                      <>
+                        <Loader2 size={14} className="animate-spin" />
+                        <span>Menjana Berita AI...</span>
+                      </>
+                    ) : (
+                      <>
+                        <BrainCircuit size={14} />
+                        <span>✨ Jana Info Cuaca & Harga AI</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+
+                <div className="flex-1 overflow-y-auto py-2 space-y-3.5 scrollbar-none">
                   {notifications.map(noti => (
                     <div 
                       key={noti.id} 
@@ -1002,8 +1291,11 @@ export default function App() {
                         <span className="text-[10px] font-extrabold text-stone-400">{noti.date}</span>
                         {noti.unread && <span className="w-2 h-2 rounded-full bg-rose-500 flex-shrink-0" />}
                       </div>
-                      <h4 className="text-xs font-black text-stone-800 mt-1">{noti.title}</h4>
-                      <p className="text-[10px] text-stone-500 leading-normal mt-1">{noti.desc}</p>
+                      <h4 className="text-xs font-black text-stone-800 mt-1 flex items-center gap-1">
+                        {noti.category === 'ai' && <Sparkles size={12} className="text-amber-500 fill-amber-100" />}
+                        {noti.title}
+                      </h4>
+                      <p className="text-[10px] text-stone-500 leading-normal mt-1 font-medium">{noti.desc}</p>
                     </div>
                   ))}
                 </div>
@@ -1054,7 +1346,7 @@ export default function App() {
             </div>
           )}
 
-          {/* MEMBAIKI: MODAL JANA PDF/EXCEL LAPORAN - SEKARANG FULLY FUNCTIONAL */}
+          {/* MODAL JANA PDF/EXCEL LAPORAN - FULLY FUNCTIONAL */}
           {showPdfModal && (
             <div className="absolute inset-0 bg-black/60 z-50 flex items-center justify-center p-6 backdrop-blur-2xs">
               <div className="bg-white rounded-[32px] w-full max-w-sm p-6 space-y-4 shadow-2xl flex flex-col max-h-[85vh] animate-in zoom-in-95 duration-150">
@@ -1156,7 +1448,7 @@ export default function App() {
             </div>
           )}
 
-          {/* MEMBAIKI: MODAL PANDUAN CARA PENGGUNAAN APLIKASI - SEKARANG FULLY FUNCTIONAL */}
+          {/* MODAL PANDUAN CARA PENGGUNAAN APLIKASI - FULLY FUNCTIONAL */}
           {showGuideModal && (
             <div className="absolute inset-0 bg-black/60 z-50 flex items-center justify-center p-6 backdrop-blur-2xs">
               <div className="bg-white rounded-[32px] w-full max-w-sm p-6 space-y-4 shadow-2xl flex flex-col max-h-[80vh] overflow-hidden animate-in zoom-in-95 duration-150">
@@ -1170,7 +1462,6 @@ export default function App() {
                   </button>
                 </div>
 
-                {/* Sub Tab Pemilihan di dalam modal panduan */}
                 <div className="flex gap-1 border-b pb-2 sticky top-0 bg-white z-10 overflow-x-auto scrollbar-none flex-shrink-0">
                   {['asas', 'transaksi', 'pintar_ai'].map((tab) => (
                     <button
@@ -1187,7 +1478,6 @@ export default function App() {
                   ))}
                 </div>
 
-                {/* Kandungan Terperinci Panduan mengikut tab aktif */}
                 <div className="flex-1 overflow-y-auto pr-1 space-y-4 text-xs text-stone-600 scrollbar-none py-1">
                   {guideTab === 'asas' && (
                     <div className="space-y-4">
@@ -1338,7 +1628,7 @@ export default function App() {
                   </>
                 )}
 
-                {/* 📅 PILEHAN TARIKH INTERAKTIF HARI, BULAN & TAHUN */}
+                {/* PILEHAN TARIKH INTERAKTIF HARI, BULAN & TAHUN */}
                 <div>
                   <label className="text-[9px] font-bold text-stone-400 uppercase">Tarikh Rekod (Hari, Bulan & Tahun)</label>
                   <input 
